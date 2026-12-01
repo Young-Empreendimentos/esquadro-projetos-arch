@@ -95,11 +95,17 @@ const CustosIncorridos = () => {
     });
   };
 
-  // Arquitetas that appear in demandas
+  // Arquitetas: responsáveis por demandas + quem lançou horas
+  // (há arquitetas que só lançam horas em demandas de outras responsáveis)
   const arquitetas = useMemo(() => {
-    const ids = new Set(demandas.map((d: any) => d.arquiteta_id).filter(Boolean));
-    return usuarios.filter((u: any) => ids.has(u.id));
-  }, [demandas, usuarios]);
+    const ids = new Set<string>([
+      ...demandas.map((d: any) => d.arquiteta_id).filter(Boolean),
+      ...horas.map((h: any) => h.user_id).filter(Boolean),
+    ]);
+    return usuarios
+      .filter((u: any) => ids.has(u.id))
+      .sort((a: any, b: any) => (a.nome || a.email || '').localeCompare(b.nome || b.email || '', 'pt-BR'));
+  }, [demandas, horas, usuarios]);
 
   const custosPorDemanda = useMemo(() => {
     return demandas
@@ -107,11 +113,16 @@ const CustosIncorridos = () => {
         if (selEmps.length > 0 && !selEmps.includes(d.empreendimento?.id)) return false;
         if (selStatus.length > 0 && !selStatus.includes(d.status?.id)) return false;
         if (selTipos.length > 0 && !selTipos.includes(d.tipo_projeto?.id)) return false;
-        if (selArqs.length > 0 && !selArqs.includes(d.arquiteta_id)) return false;
         return true;
       })
       .map((d: any) => {
         let horasDemanda = horas.filter((h: any) => h.demanda_id === d.id);
+
+        // Filtro de arquiteta: considera as horas lançadas por ela (user_id),
+        // não a responsável pela demanda — igual ao rateio das horas não trabalhadas
+        if (selArqs.length > 0) {
+          horasDemanda = horasDemanda.filter((h: any) => selArqs.includes(h.user_id));
+        }
 
         // Date filter on horas
         if (dateFrom) {
