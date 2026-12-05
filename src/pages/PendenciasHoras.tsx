@@ -1,70 +1,97 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase, projetosDb } from '@/integrations/supabase/client';
 import { AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { format, startOfDay, subDays, isBefore } from 'date-fns';
 import { ALOCACAO_INICIO, calcularGapsHoras } from '@/lib/horas';
 
+// Cache entre montagens: ao voltar pra página mostra o último resultado na hora
+// (sem piscar "Carregando") e rebusca em silêncio. Reseta só num reload completo.
+let cachePendencias: any[] | null = null;
+
 const PendenciasHoras = () => {
-  const [pendencias, setPendencias] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [pendencias, setPendencias] = useState<any[]>(cachePendencias ?? []);
+  // "Carregando" só na 1ª vez da sessão (sem cache). Nas voltas, atualiza em silêncio.
+  const [loading, setLoading] = useState(cachePendencias === null);
+  const buscando = useRef(false);
 
   useEffect(() => {
-    const fetch = async () => {
-      const ontem = startOfDay(subDays(new Date(), 1));
-      const inicioAlocacao = startOfDay(ALOCACAO_INICIO);
+    let montado = true;
 
-      if (isBefore(ontem, inicioAlocacao)) {
-        setLoading(false);
-        return;
-      }
+    const carregar = async () => {
+      if (buscando.current) return; // evita busca dupla (focus + visibilitychange disparam juntos)
+      buscando.current = true;
+      try {
+        const ontem = startOfDay(subDays(new Date(), 1));
+        const inicioAlocacao = startOfDay(ALOCACAO_INICIO);
 
-      const [{ data: arquitetas }, { data: allHoras }] = await Promise.all([
-        projetosDb
-          .from('esquadro_profiles')
-          .select('id, nome, email, role, created_at, carga_horaria_diaria')
-          .eq('ativo', true)
-          .eq('role', 'arquiteta'),
-        projetosDb
-          .from('esquadro_registro_horas')
-          .select('user_id, data, horas')
-          .gte('data', format(inicioAlocacao, 'yyyy-MM-dd'))
-          .lte('data', format(ontem, 'yyyy-MM-dd')),
-      ]);
+        if (isBefore(ontem, inicioAlocacao)) {
+          cachePendencias = [];
+          if (montado) { setPendencias([]); setLoading(false); }
+          return;
+        }
 
-      const horasMap: Record<string, Record<string, number>> = {};
-      (allHoras || []).forEach((r: any) => {
-        if (!horasMap[r.user_id]) horasMap[r.user_id] = {};
-        horasMap[r.user_id][r.data] = (horasMap[r.user_id][r.data] || 0) + (r.horas || 0);
-      });
+        const [{ data: arquitetas }, { data: allHoras }] = await Promise.all([
+          projetosDb
+            .from('esquadro_profiles')
+            .select('id, nome, email, role, created_at, carga_horaria_diaria')
+            .eq('ativo', true)
+            .eq('role', 'arquiteta'),
+          projetosDb
+            .from('esquadro_registro_horas')
+            .select('user_id, data, horas')
+            .gte('data', format(inicioAlocacao, 'yyyy-MM-dd'))
+            .lte('data', format(ontem, 'yyyy-MM-dd')),
+        ]);
 
-      const pendList: any[] = [];
-
-      (arquitetas || []).forEach((arq: any) => {
-        const gaps = calcularGapsHoras({
-          inicio: inicioAlocacao,
-          fim: ontem,
-          horasPorData: horasMap[arq.id] || {},
-          cargaDiaria: arq.carga_horaria_diaria,
-          entrada: arq.created_at,
+        const horasMap: Record<string, Record<string, number>> = {};
+        (allHoras || []).forEach((r: any) => {
+          if (!horasMap[r.user_id]) horasMap[r.user_id] = {};
+          horasMap[r.user_id][r.data] = (horasMap[r.user_id][r.data] || 0) + (r.horas || 0);
         });
 
-        if (gaps.length > 0) {
-          const totalFaltante = gaps.reduce((s, g) => s + (g.esperado - g.alocado), 0);
-          pendList.push({
-            id: arq.id,
-            nome: arq.nome || arq.email,
-            diasPendentes: gaps.length,
-            horasFaltantes: totalFaltante,
-            gaps,
-          });
-        }
-      });
+        const pendList: any[] = [];
 
-      setPendencias(pendList.sort((a, b) => b.horasFaltantes - a.horasFaltantes));
-      setLoading(false);
+        (arquitetas || []).forEach((arq: any) => {
+          const gaps = calcularGapsHoras({
+            inicio: inicioAlocacao,
+            fim: ontem,
+            horasPorData: horasMap[arq.id] || {},
+            cargaDiaria: arq.carga_horaria_diaria,
+            entrada: arq.created_at,
+          });
+
+          if (gaps.length > 0) {
+            const totalFaltante = gaps.reduce((s, g) => s + (g.esperado - g.alocado), 0);
+            pendList.push({
+              id: arq.id,
+              nome: arq.nome || arq.email,
+              diasPendentes: gaps.length,
+              horasFaltantes: totalFaltante,
+              gaps,
+            });
+          }
+        });
+
+        pendList.sort((a, b) => b.horasFaltantes - a.horasFaltantes);
+        cachePendencias = pendList;
+        if (montado) { setPendencias(pendList); setLoading(false); }
+      } finally {
+        buscando.current = false;
+      }
     };
-    fetch();
+
+    carregar(); // ao montar sempre rebusca; se já havia cache, não aparece "Carregando"
+
+    // Rebusca em silêncio toda vez que a pessoa volta pra aba/página (sem tela de carregando).
+    const aoVoltar = () => { if (document.visibilityState === 'visible') carregar(); };
+    window.addEventListener('focus', aoVoltar);
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      montado = false;
+      window.removeEventListener('focus', aoVoltar);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
   }, []);
 
   return (
