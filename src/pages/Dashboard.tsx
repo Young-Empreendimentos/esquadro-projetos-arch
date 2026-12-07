@@ -39,7 +39,9 @@ const Dashboard = () => {
 
   // Indicador de conclusão no prazo
   const [allDemandasRaw, setAllDemandasRaw] = useState<any[]>([]);
+  const [allStatusRaw, setAllStatusRaw] = useState<any[]>([]);
   const [allHorasRaw, setAllHorasRaw] = useState<any[]>([]);
+  const [allStatusHistRaw, setAllStatusHistRaw] = useState<any[]>([]);
   const [allArquitetas, setAllArquitetas] = useState<any[]>([]);
   const [indicadorArqFilter, setIndicadorArqFilter] = useState('all');
   const [semOffset, setSemOffset] = useState(0);
@@ -187,8 +189,24 @@ const Dashboard = () => {
 
       // Store raw data for indicator
       setAllDemandasRaw(allDemandas);
+      setAllStatusRaw(allStatus);
       setAllHorasRaw(allHorasRes.data || []);
       setAllArquitetas(arqRes.data || []);
+
+      // Fetch status history (paginated to avoid 1000-row cap)
+      const histAll: any[] = [];
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await projetosDb
+          .from('esquadro_status_historico')
+          .select('demanda_id, status_anterior_id, status_novo_id, created_at')
+          .order('created_at', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error || !data || data.length === 0) break;
+        histAll.push(...data);
+        if (data.length < pageSize) break;
+      }
+      setAllStatusHistRaw(histAll);
 
       setLoading(false);
     };
@@ -219,26 +237,65 @@ const Dashboard = () => {
     const semPeriodo = isFirstHalf ? '01/01–30/06' : '01/07–31/12';
     const encerrado = semEnd < format(now, 'yyyy-MM-dd');
 
-    // Regra (dez/2026): conta no indicador TODA demanda que tem prazo E tem conclusão
-    // registrada (data_conclusao) cuja conclusão caiu no semestre — INDEPENDENTE do status/
-    // coluna atual (em andamento, em análise, concluído...). O que decide "no prazo" é a data
-    // da conclusão vs o prazo; onde a demanda está parada não importa. Prazo removido (null) → fora.
-    const getConclusao = (d: any): string | null =>
-      d.data_conclusao ? String(d.data_conclusao).slice(0, 10) : null;
+    // Ids de status "Em andamento" (qualquer variação de caixa)
+    const emAndamentoIds = new Set(
+      allStatusRaw
+        .filter((s: any) => (s.nome || '').toLowerCase().includes('andamento'))
+        .map((s: any) => s.id)
+    );
+    // Status de "entrega" que contam como conclusão: Concluído + Em análise interno/externo
+    const targetStatusIds = new Set(
+      allStatusRaw
+        .filter((s: any) => {
+          const n = (s.nome || '').toLowerCase();
+          return n.includes('conclu') || n.includes('análise interno') || n.includes('analise interno')
+            || n.includes('análise externo') || n.includes('analise externo');
+        })
+        .map((s: any) => s.id)
+    );
+
+    // Histórico de status por demanda (já vem ordenado asc do fetch)
+    const histByDem: Record<string, any[]> = {};
+    allStatusHistRaw.forEach((h: any) => {
+      (histByDem[h.demanda_id] = histByDem[h.demanda_id] || []).push(h);
+    });
+    // Última saída de "Em andamento" — data usada quando não há conclusão registrada
+    const lastExitMap: Record<string, string> = {};
+    Object.entries(histByDem).forEach(([demId, arr]) => {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const h = arr[i];
+        if (h.status_anterior_id && emAndamentoIds.has(h.status_anterior_id) && !emAndamentoIds.has(h.status_novo_id)) {
+          lastExitMap[demId] = (h.created_at || '').slice(0, 10);
+          break;
+        }
+      }
+    });
+
+    // Conclusão efetiva: conclusão registrada > última saída de "Em andamento"
+    const getEffectiveDate = (d: any): string => {
+      if (d.data_conclusao) return String(d.data_conclusao).slice(0, 10);
+      return lastExitMap[d.id] || '';
+    };
     const getPrazo = (d: any): string | null => d.prazo || null;
 
+    // Conta quem tem prazo E está concluída. "Concluída" = tem conclusão registrada
+    // (INDEPENDENTE do status/coluna — ex.: Aurora 02 concluída mas em "Em Andamento") OU
+    // chegou num status de entrega (Concluído / Em análise interno-externo). A conclusão
+    // efetiva precisa cair no semestre. Prazo removido (null) → fora.
     const elegiveis = allDemandasRaw.filter((d: any) => {
       if (!getPrazo(d)) return false;
       if (indicadorArqFilter !== 'all' && d.arquiteta_id !== indicadorArqFilter) return false;
-      const concl = getConclusao(d);
-      if (!concl) return false; // sem conclusão registrada = não concluída, não entra
-      return concl >= semStart && concl <= semEnd;
+      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id);
+      if (!concluida) return false;
+      const eff = getEffectiveDate(d);
+      if (!eff) return false;
+      return eff >= semStart && eff <= semEnd;
     });
 
-    const noPrazo = elegiveis.filter((d: any) => (getConclusao(d) as string) <= (getPrazo(d) as string));
+    const noPrazo = elegiveis.filter((d: any) => getEffectiveDate(d) <= (getPrazo(d) as string));
 
     const detalhes = elegiveis.map((d: any) => {
-      const completionDate = getConclusao(d) as string;
+      const completionDate = getEffectiveDate(d);
       const pz = getPrazo(d) as string;
       return {
         id: d.id,
@@ -253,7 +310,7 @@ const Dashboard = () => {
     const percentual = elegiveis.length > 0 ? (noPrazo.length / elegiveis.length) * 100 : null;
 
     return { semLabel, semPeriodo, encerrado, total: elegiveis.length, noPrazo: noPrazo.length, percentual, detalhes };
-  }, [allDemandasRaw, indicadorArqFilter, semOffset]);
+  }, [allDemandasRaw, allStatusRaw, allStatusHistRaw, indicadorArqFilter, semOffset]);
 
   return (
     <div className="space-y-6 animate-fade-in">
