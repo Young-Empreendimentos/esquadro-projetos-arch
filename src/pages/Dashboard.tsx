@@ -12,6 +12,7 @@ import SolicitacoesAcessoCard from '@/components/SolicitacoesAcessoCard';
 import { format, startOfMonth, endOfMonth, isBefore, startOfDay, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ALOCACAO_INICIO, calcularGapsHoras } from '@/lib/horas';
+import { hojeISO, dataSaoPaulo, formatarDataBR } from '@/lib/utils';
 
 const prioridadeLabel: Record<number, string> = { 1: 'Alta', 2: 'Média', 3: 'Baixa' };
 const prioridadeColor: Record<number, string> = {
@@ -99,8 +100,9 @@ const Dashboard = () => {
 
       const emAndamento = allDemandas.filter((d: any) => emAndamentoIds.includes(d.status_id));
       const concluidas = allDemandas.filter((d: any) => concluidoIds.includes(d.status_id));
+      const hoje = hojeISO();
       const atrasadas = allDemandas.filter(
-        (d: any) => d.prazo && new Date(d.prazo) < now && !finishedIds.includes(d.status_id)
+        (d: any) => d.prazo && d.prazo < hoje && !finishedIds.includes(d.status_id)
       );
 
       // Hours this month - filter by user if not admin
@@ -265,7 +267,7 @@ const Dashboard = () => {
       for (let i = arr.length - 1; i >= 0; i--) {
         const h = arr[i];
         if (h.status_anterior_id && emAndamentoIds.has(h.status_anterior_id) && !emAndamentoIds.has(h.status_novo_id)) {
-          lastExitMap[demId] = (h.created_at || '').slice(0, 10);
+          lastExitMap[demId] = dataSaoPaulo(h.created_at);
           break;
         }
       }
@@ -477,8 +479,8 @@ const Dashboard = () => {
                       <tr key={d.id} className="border-t">
                         <td className="p-3">{d.empreendimento}</td>
                         <td className="p-3 text-muted-foreground">{d.tipo}</td>
-                        <td className="p-3 tabular-nums">{format(new Date(d.prazo + 'T12:00:00'), 'dd/MM/yyyy')}</td>
-                        <td className="p-3 tabular-nums">{format(new Date(d.dataConclusao + 'T12:00:00'), 'dd/MM/yyyy')}</td>
+                        <td className="p-3 tabular-nums">{formatarDataBR(d.prazo)}</td>
+                        <td className="p-3 tabular-nums">{formatarDataBR(d.dataConclusao)}</td>
                         <td className="p-3 text-center">
                           <Badge variant={d.noPrazo ? 'default' : 'destructive'} className="text-xs">
                             {d.noPrazo ? 'No prazo' : 'Atrasado'}
@@ -519,7 +521,7 @@ const Dashboard = () => {
           ) : (
             <div className="space-y-3">
               {urgentes.map((d: any) => {
-                const isLate = d.prazo && new Date(d.prazo) < new Date();
+                const isLate = d.prazo && d.prazo < hojeISO();
                 return (
                   <div key={d.id} className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
                     <div className="min-w-0 flex-1">
@@ -534,7 +536,7 @@ const Dashboard = () => {
                       </Badge>
                       <div>
                         <p className="text-sm font-medium">
-                          {format(new Date(d.prazo), 'dd/MM/yyyy')}
+                          {formatarDataBR(d.prazo)}
                         </p>
                         {isLate && (
                           <p className="text-xs text-destructive font-medium">Atrasada</p>
@@ -570,7 +572,7 @@ const Dashboard = () => {
                       {prioridadeLabel[d.prioridade] || '—'}
                     </Badge>
                     <p className="text-[10px] text-muted-foreground mt-1">
-                      {format(new Date(d.created_at), 'dd/MM/yyyy')}
+                      {formatarDataBR(dataSaoPaulo(d.created_at))}
                     </p>
                   </div>
                 </div>

@@ -9,7 +9,7 @@ import PautaFilters, { type Filters } from '@/components/pauta/PautaFilters';
 import NovaDemandaDialog from '@/components/pauta/NovaDemandaDialog';
 import KanbanView from '@/components/pauta/KanbanView';
 import DemandaDetailDialog from '@/components/pauta/DemandaDetailDialog';
-import { format } from 'date-fns';
+import { formatarDataBR } from '@/lib/utils';
 
 const prioridadeLabel: Record<number, string> = { 1: 'Alta', 2: 'Média', 3: 'Baixa' };
 const prioridadeColor: Record<number, string> = {
@@ -158,7 +158,7 @@ const PautaGeral = () => {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {d.prazo ? format(new Date(d.prazo), 'dd/MM/yyyy') : '—'}
+                      {d.prazo ? formatarDataBR(d.prazo) : '—'}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {d.horas_estimadas != null ? `${d.horas_estimadas}h` : '—'}

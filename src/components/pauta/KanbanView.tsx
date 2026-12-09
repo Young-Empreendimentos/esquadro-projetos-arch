@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import type { Status } from '@/types/database';
 import { toast } from '@/hooks/use-toast';
-import { hojeISO } from '@/lib/utils';
+import { hojeISO, formatarDataBR } from '@/lib/utils';
 
 const prioridadeLabel: Record<number, string> = { 1: 'Alta', 2: 'Média', 3: 'Baixa' };
 const prioridadeColor: Record<number, string> = {
@@ -242,7 +242,7 @@ const KanbanView = ({ demandas, onRefresh, onDemandaClick }: KanbanViewProps) =>
                       </Badge>
                       {d.prazo && (
                         <span className="text-[10px] text-muted-foreground">
-                          {new Date(d.prazo).toLocaleDateString('pt-BR')}
+                          {formatarDataBR(d.prazo)}
                         </span>
                       )}
                     </div>

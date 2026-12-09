@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Send, Pencil, Check, X, AlertTriangle, Plus, Trash2, ChevronDown, History, ArrowRight } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
-import { hojeISO } from '@/lib/utils';
+import { hojeISO, dataSaoPaulo, formatarDataBR } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
@@ -428,7 +428,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
                 className={isAdmin ? 'cursor-pointer hover:underline' : ''}
                 onClick={isAdmin ? () => { setPrazoValue(demanda.prazo || ''); setEditingPrazo(true); } : undefined}
               >
-                · Prazo: {demanda.prazo ? format(new Date(demanda.prazo + 'T00:00:00'), 'dd/MM/yyyy') : (isAdmin ? 'Definir' : '—')}
+                · Prazo: {demanda.prazo ? formatarDataBR(demanda.prazo) : (isAdmin ? 'Definir' : '—')}
               </span>
             )}
             {editingConclusao ? (
@@ -453,7 +453,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
               let defaultConclusao = '';
               for (const h of statusHistory) {
                 if (isAndamento(h.status_anterior_id) && !isAndamento(h.status_novo_id)) {
-                  defaultConclusao = (h.created_at || '').slice(0, 10);
+                  defaultConclusao = dataSaoPaulo(h.created_at);
                   break;
                 }
               }
@@ -466,7 +466,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
                   title={manual ? 'Data de conclusão definida manualmente' : (defaultConclusao ? 'Última saída de "Em andamento"' : undefined)}
                 >
                   · Conclusão: {effective
-                    ? `${format(new Date(effective + 'T00:00:00'), 'dd/MM/yyyy')}${manual ? '' : ' (auto)'}`
+                    ? `${formatarDataBR(effective)}${manual ? '' : ' (auto)'}`
                     : (isAdmin ? 'Definir' : '—')}
                 </span>
               );
@@ -595,7 +595,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
                     <div className="border border-destructive/20 rounded-md">
                       <CollapsibleTrigger className="flex items-center justify-between w-full px-3 py-2 text-left hover:bg-muted/50 rounded-md transition-colors">
                         <span className="text-xs font-medium text-destructive flex items-center gap-2">
-                          {format(new Date(imp.data), 'dd/MM/yyyy')}
+                          {formatarDataBR(imp.data)}
                           <span className="text-muted-foreground font-normal truncate max-w-[300px]">
                             {imp.descricao?.substring(0, 60)}{imp.descricao?.length > 60 ? '...' : ''}
                           </span>
@@ -671,7 +671,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
                     prazosHist.map((p, i) => (
                       <div key={p.id} className="flex items-center justify-between text-xs bg-card border rounded-md px-3 py-1.5">
                         <span className="font-medium">
-                          {format(new Date(p.prazo + 'T00:00:00'), 'dd/MM/yyyy')}
+                          {formatarDataBR(p.prazo)}
                           {i === 0 && <span className="ml-1.5 text-[10px] text-primary">(atual)</span>}
                         </span>
                         <span className="text-[10px] text-muted-foreground">
@@ -702,7 +702,7 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
                     conclusoesHist.map((c, i) => (
                       <div key={c.id} className="flex items-center justify-between text-xs bg-card border rounded-md px-3 py-1.5">
                         <span className="font-medium">
-                          {format(new Date(c.data_conclusao + 'T00:00:00'), 'dd/MM/yyyy')}
+                          {formatarDataBR(c.data_conclusao)}
                           {i === 0 && <span className="ml-1.5 text-[10px] text-primary">(atual)</span>}
                         </span>
                         <span className="text-[10px] text-muted-foreground">

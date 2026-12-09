@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Download, BarChart3, Table as TableIcon, Check, ChevronsUpDown, X, Clock } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, formatarDataBR } from '@/lib/utils';
 import { format, startOfMonth, endOfMonth, subMonths, startOfYear, endOfYear, subYears, startOfQuarter, endOfQuarter } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
@@ -240,7 +240,7 @@ const Historico = () => {
         d.status?.nome || '',
         prioridadeLabel[d.prioridade] || d.prioridade,
         d.arquiteta?.nome || d.arquiteta?.email || '',
-        d.prazo ? format(new Date(d.prazo), 'dd/MM/yyyy') : '',
+        d.prazo ? formatarDataBR(d.prazo) : '',
         d.totalHoras.toFixed(1),
       ];
       if (isAdmin) base.push(d.custo.toFixed(2));
@@ -535,7 +535,7 @@ const Historico = () => {
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">{d.arquiteta?.nome || d.arquiteta?.email || '—'}</td>
                             <td className="px-4 py-3 text-muted-foreground">
-                              {d.prazo ? format(new Date(d.prazo), 'dd/MM/yyyy') : '—'}
+                              {d.prazo ? formatarDataBR(d.prazo) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right tabular-nums">
                               {d.totalHoras > 0 ? `${d.totalHoras.toFixed(1)}h` : '—'}
