@@ -273,6 +273,14 @@ const Dashboard = () => {
       }
     });
 
+    // Demandas que JÁ passaram por um status de entrega em algum momento do histórico.
+    // Pega o caso "entregue e depois reaberta p/ Em Andamento" (ex.: Guaíba EIV, Érico
+    // Fase 2) — a coluna atual é "Em Andamento", mas a entrega aconteceu (e no prazo).
+    const reachedTargetIds = new Set<string>();
+    allStatusHistRaw.forEach((h: any) => {
+      if (targetStatusIds.has(h.status_novo_id)) reachedTargetIds.add(h.demanda_id);
+    });
+
     // Conclusão efetiva: conclusão registrada > última saída de "Em andamento"
     const getEffectiveDate = (d: any): string => {
       if (d.data_conclusao) return String(d.data_conclusao).slice(0, 10);
@@ -280,14 +288,15 @@ const Dashboard = () => {
     };
     const getPrazo = (d: any): string | null => d.prazo || null;
 
-    // Conta quem tem prazo E está concluída. "Concluída" = tem conclusão registrada
-    // (INDEPENDENTE do status/coluna — ex.: Aurora 02 concluída mas em "Em Andamento") OU
-    // chegou num status de entrega (Concluído / Em análise interno-externo). A conclusão
-    // efetiva precisa cair no semestre. Prazo removido (null) → fora.
+    // Conta quem tem prazo E foi entregue. "Entregue" = tem conclusão registrada
+    // (INDEPENDENTE do status/coluna — ex.: Aurora 02) OU está num status de entrega
+    // (Concluído / Em análise interno-externo) OU JÁ passou por um status de entrega no
+    // histórico, mesmo que tenha voltado p/ "Em Andamento" (ex.: Guaíba EIV, Érico Fase 2).
+    // A data efetiva precisa cair no semestre. Prazo removido (null) → fora.
     const elegiveis = allDemandasRaw.filter((d: any) => {
       if (!getPrazo(d)) return false;
       if (indicadorArqFilter !== 'all' && d.arquiteta_id !== indicadorArqFilter) return false;
-      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id);
+      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id) || reachedTargetIds.has(d.id);
       if (!concluida) return false;
       const eff = getEffectiveDate(d);
       if (!eff) return false;
