@@ -239,12 +239,6 @@ const Dashboard = () => {
     const semPeriodo = isFirstHalf ? '01/01–30/06' : '01/07–31/12';
     const encerrado = semEnd < format(now, 'yyyy-MM-dd');
 
-    // Ids de status "Em andamento" (qualquer variação de caixa)
-    const emAndamentoIds = new Set(
-      allStatusRaw
-        .filter((s: any) => (s.nome || '').toLowerCase().includes('andamento'))
-        .map((s: any) => s.id)
-    );
     // Status de "entrega" que contam como conclusão: Concluído + Em análise interno/externo
     const targetStatusIds = new Set(
       allStatusRaw
@@ -261,30 +255,26 @@ const Dashboard = () => {
     allStatusHistRaw.forEach((h: any) => {
       (histByDem[h.demanda_id] = histByDem[h.demanda_id] || []).push(h);
     });
-    // Última saída de "Em andamento" — data usada quando não há conclusão registrada
-    const lastExitMap: Record<string, string> = {};
+    // Última ENTREGA — data em que a demanda entrou num status de entrega (a entrega de
+    // verdade). Usada quando não há conclusão registrada e também marca quem já foi
+    // entregue alguma vez: pega o caso "entregue e depois reaberta p/ Em Andamento"
+    // (ex.: Aurora 02, Guaíba EIV, Érico Fase 2) — a coluna atual é "Em Andamento", mas
+    // a entrega aconteceu. (Antes usava a última saída de "Em andamento", que podia ser
+    // uma passagem por status intermediário não-entrega e dava data errada.)
+    const lastDeliveryMap: Record<string, string> = {};
     Object.entries(histByDem).forEach(([demId, arr]) => {
       for (let i = arr.length - 1; i >= 0; i--) {
-        const h = arr[i];
-        if (h.status_anterior_id && emAndamentoIds.has(h.status_anterior_id) && !emAndamentoIds.has(h.status_novo_id)) {
-          lastExitMap[demId] = dataSaoPaulo(h.created_at);
+        if (targetStatusIds.has(arr[i].status_novo_id)) {
+          lastDeliveryMap[demId] = dataSaoPaulo(arr[i].created_at);
           break;
         }
       }
     });
 
-    // Demandas que JÁ passaram por um status de entrega em algum momento do histórico.
-    // Pega o caso "entregue e depois reaberta p/ Em Andamento" (ex.: Guaíba EIV, Érico
-    // Fase 2) — a coluna atual é "Em Andamento", mas a entrega aconteceu (e no prazo).
-    const reachedTargetIds = new Set<string>();
-    allStatusHistRaw.forEach((h: any) => {
-      if (targetStatusIds.has(h.status_novo_id)) reachedTargetIds.add(h.demanda_id);
-    });
-
-    // Conclusão efetiva: conclusão registrada > última saída de "Em andamento"
+    // Conclusão efetiva: conclusão registrada > última entrega (entrada em análise/concluído)
     const getEffectiveDate = (d: any): string => {
       if (d.data_conclusao) return String(d.data_conclusao).slice(0, 10);
-      return lastExitMap[d.id] || '';
+      return lastDeliveryMap[d.id] || '';
     };
     const getPrazo = (d: any): string | null => d.prazo || null;
 
@@ -296,7 +286,7 @@ const Dashboard = () => {
     const elegiveis = allDemandasRaw.filter((d: any) => {
       if (!getPrazo(d)) return false;
       if (indicadorArqFilter !== 'all' && d.arquiteta_id !== indicadorArqFilter) return false;
-      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id) || reachedTargetIds.has(d.id);
+      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id) || !!lastDeliveryMap[d.id];
       if (!concluida) return false;
       const eff = getEffectiveDate(d);
       if (!eff) return false;
