@@ -31,7 +31,7 @@ interface DemandaDetailDialogProps {
 }
 
 const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: DemandaDetailDialogProps) => {
-  const { user, isAdmin, profile } = useAuth();
+  const { user, isAdmin, isCoordenador, profile } = useAuth();
   const [comentarios, setComentarios] = useState<any[]>([]);
   const [novoTexto, setNovoTexto] = useState('');
   const [sending, setSending] = useState(false);
@@ -56,8 +56,19 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
   const [conclusoesHist, setConclusoesHist] = useState<any[]>([]);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
   const [statusMap, setStatusMap] = useState<Record<string, string>>({});
+  const [arquitetas, setArquitetas] = useState<any[]>([]);
+  const [editingResponsavel, setEditingResponsavel] = useState(false);
 
   const canEditInstrucoes = isAdmin || profile?.role === 'arquiteta';
+  // Admin ou coordenador(a) podem definir responsável e prazo.
+  const canManage = isAdmin || isCoordenador;
+  // Ninguém define o prazo da própria demanda (o prazo de quem é responsável é definido por outra pessoa).
+  const souResponsavel = !!profile?.id && demanda?.arquiteta_id === profile.id;
+  const podeEditarPrazo = canManage && !souResponsavel;
+  const responsavelNome = (() => {
+    const arq = arquitetas.find((a) => a.id === demanda?.arquiteta_id);
+    return arq?.nome || arq?.email || demanda?.arquiteta?.nome || demanda?.arquiteta?.email || null;
+  })();
 
   useEffect(() => {
     if (!demanda || !open) return;
@@ -66,7 +77,36 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
     fetchHorasConsumidas();
     fetchStatusHistory();
     fetchHistoricos();
+    fetchArquitetas();
   }, [demanda, open]);
+
+  const fetchArquitetas = async () => {
+    const { data } = await projetosDb
+      .from('esquadro_profiles')
+      .select('id, nome, email')
+      .eq('ativo', true)
+      .eq('role', 'arquiteta')
+      .order('nome');
+    setArquitetas(data || []);
+  };
+
+  const handleSaveResponsavel = async (novoId: string) => {
+    if (!demanda) return;
+    const value = novoId || null;
+    const { error } = await projetosDb
+      .from('esquadro_demandas')
+      .update({ arquiteta_id: value })
+      .eq('id', demanda.id);
+    if (error) {
+      toast({ title: 'Erro ao salvar responsável', description: error.message, variant: 'destructive' });
+      return;
+    }
+    demanda.arquiteta_id = value;
+    const arq = arquitetas.find((a) => a.id === value);
+    demanda.arquiteta = arq ? { id: arq.id, nome: arq.nome, email: arq.email } : null;
+    setEditingResponsavel(false);
+    onRefresh?.();
+  };
 
   const fetchHistoricos = async () => {
     if (!demanda) return;
@@ -407,6 +447,33 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
           </div>
           <DialogDescription className="flex items-center gap-2 text-sm flex-wrap">
             {demanda.tipo_projeto?.nome || '—'} · Status: {demanda.status?.nome || '—'}
+            {editingResponsavel ? (
+              <span className="inline-flex items-center gap-1">
+                · Resp.:
+                <Select
+                  value={demanda.arquiteta_id || 'none'}
+                  onValueChange={(v) => handleSaveResponsavel(v === 'none' ? '' : v)}
+                >
+                  <SelectTrigger className="h-6 w-44 text-xs"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sem responsável</SelectItem>
+                    {arquitetas.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>{a.nome || a.email}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setEditingResponsavel(false)}>
+                  <X className="w-3 h-3" />
+                </Button>
+              </span>
+            ) : (
+              <span
+                className={canManage ? 'cursor-pointer hover:underline' : ''}
+                onClick={canManage ? () => setEditingResponsavel(true) : undefined}
+              >
+                · Resp.: {responsavelNome || (canManage ? 'Definir' : '—')}
+              </span>
+            )}
             {editingPrazo ? (
               <span className="inline-flex items-center gap-1">
                 · Prazo:
@@ -425,10 +492,11 @@ const DemandaDetailDialog = ({ demanda, open, onOpenChange, onRefresh }: Demanda
               </span>
             ) : (
               <span
-                className={isAdmin ? 'cursor-pointer hover:underline' : ''}
-                onClick={isAdmin ? () => { setPrazoValue(demanda.prazo || ''); setEditingPrazo(true); } : undefined}
+                className={podeEditarPrazo ? 'cursor-pointer hover:underline' : ''}
+                onClick={podeEditarPrazo ? () => { setPrazoValue(demanda.prazo || ''); setEditingPrazo(true); } : undefined}
+                title={souResponsavel && canManage ? 'Você não pode definir o prazo da sua própria demanda' : undefined}
               >
-                · Prazo: {demanda.prazo ? formatarDataBR(demanda.prazo) : (isAdmin ? 'Definir' : '—')}
+                · Prazo: {demanda.prazo ? formatarDataBR(demanda.prazo) : (podeEditarPrazo ? 'Definir' : '—')}
               </span>
             )}
             {editingConclusao ? (

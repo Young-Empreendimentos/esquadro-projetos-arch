@@ -7,6 +7,7 @@ interface UserProfile {
   email: string;
   nome: string | null;
   role: 'admin' | 'arquiteta' | 'comum';
+  coordenador: boolean;
   ativo: boolean;
   custo_hora: number | null;
   carga_horaria_diaria: number | null;
@@ -19,6 +20,7 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   isAdmin: boolean;
+  isCoordenador: boolean;
   authError: string | null;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
@@ -131,9 +133,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearAuthError = () => setAuthError(null);
 
   const isAdmin = profile?.role === 'admin';
+  // Coordenador(a): pode definir responsável e prazo das demandas das outras arquitetas
+  // (a trava de "não o próprio prazo" é aplicada na tela da demanda). Additivo ao role.
+  const isCoordenador = profile?.coordenador === true;
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, isAdmin, authError, signIn, signInWithGoogle, signOut, clearAuthError }}>
+    <AuthContext.Provider value={{ user, session, profile, loading, isAdmin, isCoordenador, authError, signIn, signInWithGoogle, signOut, clearAuthError }}>
       {children}
     </AuthContext.Provider>
   );
