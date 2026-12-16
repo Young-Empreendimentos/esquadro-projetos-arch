@@ -62,7 +62,13 @@ const PautaGeral = () => {
 
     const { data, error } = await query;
     if (!error) {
+      // Nome do responsável (arquiteta_id → auth.users; resolvido via esquadro_profiles)
+      const { data: profs } = await projetosDb.from('esquadro_profiles').select('id, nome, email');
+      const pmap = new Map((profs || []).map((p: any) => [p.id, p]));
       let result = data || [];
+      result.forEach((d: any) => {
+        d.arquiteta = d.arquiteta_id ? (pmap.get(d.arquiteta_id) || null) : null;
+      });
       if (filters.search) {
         const s = filters.search.toLowerCase();
         result = result.filter(
@@ -124,6 +130,7 @@ const PautaGeral = () => {
                 <tr className="bg-muted">
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Empreendimento</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Tipo de Projeto</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Responsável</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
                   <th className="text-center px-4 py-3 font-medium text-muted-foreground">Prioridade</th>
                   <th className="text-left px-4 py-3 font-medium text-muted-foreground">Prazo</th>
@@ -133,12 +140,12 @@ const PautaGeral = () => {
               <tbody>
                 {loading && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Carregando...</td>
+                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Carregando...</td>
                   </tr>
                 )}
                 {!loading && demandas.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Nenhuma demanda encontrada.</td>
+                    <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Nenhuma demanda encontrada.</td>
                   </tr>
                 )}
                 {demandas.map((d) => (
@@ -149,6 +156,7 @@ const PautaGeral = () => {
                   >
                     <td className="px-4 py-3 font-medium">{d.empreendimento?.nome || '—'}</td>
                     <td className="px-4 py-3">{d.tipo_projeto?.nome || '—'}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{d.arquiteta?.nome || '—'}</td>
                     <td className="px-4 py-3">
                       <Badge variant="secondary" className="font-normal">{d.status?.nome || '—'}</Badge>
                     </td>

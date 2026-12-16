@@ -236,6 +236,13 @@ const KanbanView = ({ demandas, onRefresh, onDemandaClick }: KanbanViewProps) =>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {d.tipo_projeto?.nome || '—'}
                     </p>
+                    {d.arquiteta?.nome && (
+                      <div className="mt-1.5">
+                        <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground truncate max-w-full">
+                          {d.arquiteta.nome.split(' ')[0]}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between mt-2">
                       <Badge className={`text-[10px] px-1.5 py-0 ${prioridadeColor[d.prioridade] || ''}`}>
                         {prioridadeLabel[d.prioridade] || '—'}
