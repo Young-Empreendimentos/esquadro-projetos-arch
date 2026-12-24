@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import AppLayout from "@/components/AppLayout";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
+import Metas from "@/pages/Metas";
 import PautaGeral from "@/pages/PautaGeral";
 import Comentarios from "@/pages/Comentarios";
 import Historico from "@/pages/Historico";
@@ -77,6 +78,7 @@ const App = () => (
             <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
             <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/metas" element={<Metas />} />
               <Route path="/pauta" element={<PautaGeral />} />
               <Route path="/comentarios" element={<Comentarios />} />
               <Route path="/historico" element={<Historico />} />

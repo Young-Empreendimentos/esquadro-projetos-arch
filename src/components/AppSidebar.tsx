@@ -13,6 +13,7 @@ import {
   Settings,
   LogOut,
   Ruler,
+  Target,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils';
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/metas', icon: Target, label: 'Metas' },
   { to: '/pauta', icon: ClipboardList, label: 'Pauta Geral' },
   { to: '/comentarios', icon: MessageSquare, label: 'Comentários' },
   { to: '/historico', icon: BarChart3, label: 'Histórico' },

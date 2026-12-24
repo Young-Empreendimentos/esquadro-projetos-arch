@@ -42,6 +42,17 @@ export const projetosDb = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHA
   },
 });
 
+// Client para o schema "metas" (painel de Metas da Young), só leitura: a tela de Metas do
+// Esquadro busca lá o alvo das metas de projetos no prazo. Quem não está cadastrado no painel
+// de Metas não enxerga nada (a regra de acesso é a do próprio painel) — a tela trata isso.
+export const metasDb = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  db: { schema: "metas" as unknown as "public" },
+  accessToken: async () => {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  },
+});
+
 // Marcador de versão visível na tela (Login/Acesso pendente) para confirmar,
 // sem DevTools, se o navegador está carregando o bundle novo (vs. cache).
 export const APP_BUILD = "build v7 · projetos-token";
