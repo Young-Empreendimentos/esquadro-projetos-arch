@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import SolicitacoesAcessoCard from '@/components/SolicitacoesAcessoCard';
+import MetasEquipeCard from '@/components/metas/MetasEquipeCard';
 import { format, startOfMonth, endOfMonth, isBefore, startOfDay, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ALOCACAO_INICIO, calcularGapsHoras } from '@/lib/horas';
@@ -361,6 +362,9 @@ const Dashboard = () => {
           )}
         </div>
       )}
+
+      {/* Metas da equipe: a de cada pessoa e a geral, para todo mundo ver */}
+      <MetasEquipeCard usuarioId={profile?.id} />
 
       {/* Comentários-pauta fixados */}
       {pautasFixadas.length > 0 && (
