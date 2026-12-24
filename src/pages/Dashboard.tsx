@@ -9,10 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import SolicitacoesAcessoCard from '@/components/SolicitacoesAcessoCard';
+import MetasEquipeCard from '@/components/metas/MetasEquipeCard';
 import { format, startOfMonth, endOfMonth, isBefore, startOfDay, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ALOCACAO_INICIO, calcularGapsHoras } from '@/lib/horas';
 import { hojeISO, dataSaoPaulo, formatarDataBR } from '@/lib/utils';
+import { calcularIndicador, prepararEntregas, semestrePorOffset } from '@/lib/indicadorPrazo';
 
 const prioridadeLabel: Record<number, string> = { 1: 'Alta', 2: 'Média', 3: 'Baixa' };
 const prioridadeColor: Record<number, string> = {
@@ -227,100 +229,36 @@ const Dashboard = () => {
 
   // Indicador de conclusão no prazo - semestral
   const indicadorData = useMemo(() => {
+    // Regra do indicador em src/lib/indicadorPrazo.ts (a mesma da tela de Metas e do painel de Metas).
     const now = new Date();
-    // índice de semestre 0-based (ano*2 + 0=1ºsem/1=2ºsem) + offset de navegação
-    const curHalf = now.getFullYear() * 2 + (now.getMonth() < 6 ? 0 : 1);
-    const selHalf = curHalf + semOffset;
-    const selYear = Math.floor(selHalf / 2);
-    const isFirstHalf = selHalf % 2 === 0;
-    const semStart = isFirstHalf ? `${selYear}-01-01` : `${selYear}-07-01`;
-    const semEnd = isFirstHalf ? `${selYear}-06-30` : `${selYear}-12-31`;
-    const semLabel = isFirstHalf ? `1º Semestre ${selYear}` : `2º Semestre ${selYear}`;
-    const semPeriodo = isFirstHalf ? '01/01–30/06' : '01/07–31/12';
-    const encerrado = semEnd < format(now, 'yyyy-MM-dd');
+    const sem = semestrePorOffset(now, semOffset);
+    const encerrado = sem.fim < format(now, 'yyyy-MM-dd');
 
-    // Ids de status "Em andamento" (qualquer variação de caixa)
-    const emAndamentoIds = new Set(
-      allStatusRaw
-        .filter((s: any) => (s.nome || '').toLowerCase().includes('andamento'))
-        .map((s: any) => s.id)
-    );
-    // Status de "entrega" que contam como conclusão: Concluído + Em análise interno/externo
-    const targetStatusIds = new Set(
-      allStatusRaw
-        .filter((s: any) => {
-          const n = (s.nome || '').toLowerCase();
-          return n.includes('conclu') || n.includes('análise interno') || n.includes('analise interno')
-            || n.includes('análise externo') || n.includes('analise externo');
-        })
-        .map((s: any) => s.id)
-    );
-
-    // Histórico de status por demanda (já vem ordenado asc do fetch)
-    const histByDem: Record<string, any[]> = {};
-    allStatusHistRaw.forEach((h: any) => {
-      (histByDem[h.demanda_id] = histByDem[h.demanda_id] || []).push(h);
-    });
-    // Última saída de "Em andamento" — data usada quando não há conclusão registrada
-    const lastExitMap: Record<string, string> = {};
-    Object.entries(histByDem).forEach(([demId, arr]) => {
-      for (let i = arr.length - 1; i >= 0; i--) {
-        const h = arr[i];
-        if (h.status_anterior_id && emAndamentoIds.has(h.status_anterior_id) && !emAndamentoIds.has(h.status_novo_id)) {
-          lastExitMap[demId] = dataSaoPaulo(h.created_at);
-          break;
-        }
-      }
+    const entregas = prepararEntregas(allDemandasRaw, allStatusRaw, allStatusHistRaw);
+    const resultado = calcularIndicador(entregas, {
+      inicio: sem.inicio,
+      fim: sem.fim,
+      arquitetaId: indicadorArqFilter === 'all' ? undefined : indicadorArqFilter,
     });
 
-    // Demandas que JÁ passaram por um status de entrega em algum momento do histórico.
-    // Pega o caso "entregue e depois reaberta p/ Em Andamento" (ex.: Guaíba EIV, Érico
-    // Fase 2) — a coluna atual é "Em Andamento", mas a entrega aconteceu (e no prazo).
-    const reachedTargetIds = new Set<string>();
-    allStatusHistRaw.forEach((h: any) => {
-      if (targetStatusIds.has(h.status_novo_id)) reachedTargetIds.add(h.demanda_id);
-    });
+    const detalhes = resultado.entregas.map((e) => ({
+      id: e.demanda.id,
+      empreendimento: e.demanda.empreendimento?.nome || '—',
+      tipo: e.demanda.tipo_projeto?.nome || '—',
+      prazo: e.prazo,
+      dataConclusao: e.dataEntrega,
+      noPrazo: e.noPrazo,
+    }));
 
-    // Conclusão efetiva: conclusão registrada > última saída de "Em andamento"
-    const getEffectiveDate = (d: any): string => {
-      if (d.data_conclusao) return String(d.data_conclusao).slice(0, 10);
-      return lastExitMap[d.id] || '';
+    return {
+      semLabel: sem.label,
+      semPeriodo: sem.periodo,
+      encerrado,
+      total: resultado.total,
+      noPrazo: resultado.noPrazo,
+      percentual: resultado.percentual,
+      detalhes,
     };
-    const getPrazo = (d: any): string | null => d.prazo || null;
-
-    // Conta quem tem prazo E foi entregue. "Entregue" = tem conclusão registrada
-    // (INDEPENDENTE do status/coluna — ex.: Aurora 02) OU está num status de entrega
-    // (Concluído / Em análise interno-externo) OU JÁ passou por um status de entrega no
-    // histórico, mesmo que tenha voltado p/ "Em Andamento" (ex.: Guaíba EIV, Érico Fase 2).
-    // A data efetiva precisa cair no semestre. Prazo removido (null) → fora.
-    const elegiveis = allDemandasRaw.filter((d: any) => {
-      if (!getPrazo(d)) return false;
-      if (indicadorArqFilter !== 'all' && d.arquiteta_id !== indicadorArqFilter) return false;
-      const concluida = !!d.data_conclusao || targetStatusIds.has(d.status_id) || reachedTargetIds.has(d.id);
-      if (!concluida) return false;
-      const eff = getEffectiveDate(d);
-      if (!eff) return false;
-      return eff >= semStart && eff <= semEnd;
-    });
-
-    const noPrazo = elegiveis.filter((d: any) => getEffectiveDate(d) <= (getPrazo(d) as string));
-
-    const detalhes = elegiveis.map((d: any) => {
-      const completionDate = getEffectiveDate(d);
-      const pz = getPrazo(d) as string;
-      return {
-        id: d.id,
-        empreendimento: d.empreendimento?.nome || '—',
-        tipo: d.tipo_projeto?.nome || '—',
-        prazo: pz,
-        dataConclusao: completionDate,
-        noPrazo: completionDate <= pz,
-      };
-    });
-
-    const percentual = elegiveis.length > 0 ? (noPrazo.length / elegiveis.length) * 100 : null;
-
-    return { semLabel, semPeriodo, encerrado, total: elegiveis.length, noPrazo: noPrazo.length, percentual, detalhes };
   }, [allDemandasRaw, allStatusRaw, allStatusHistRaw, indicadorArqFilter, semOffset]);
 
   return (
@@ -413,12 +351,20 @@ const Dashboard = () => {
                   <span className="font-semibold">{indicadorData.noPrazo}</span> de{' '}
                   <span className="font-semibold">{indicadorData.total}</span> projetos concluídos no prazo
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Clique para ver a memória de cálculo</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Clique para ver a memória de cálculo ·{' '}
+                  <Link to="/metas" className="underline" onClick={(e) => e.stopPropagation()}>
+                    ver metas por pessoa
+                  </Link>
+                </p>
               </div>
             </div>
           )}
         </div>
       )}
+
+      {/* Metas da equipe: a de cada pessoa e a geral, para todo mundo ver */}
+      <MetasEquipeCard usuarioId={profile?.id} />
 
       {/* Comentários-pauta fixados */}
       {pautasFixadas.length > 0 && (
@@ -466,7 +412,7 @@ const Dashboard = () => {
                 {indicadorData.percentual !== null ? `${indicadorData.percentual.toFixed(1)}%` : '—'}
               </p>
               <p className="text-xs text-muted-foreground mt-2">
-                * Data de conclusão baseada no último registro de horas do projeto.
+                * Data de conclusão = conclusão registrada; sem ela, a última saída de "Em andamento".
                 Projetos sem prazo definido não entram no cálculo.
               </p>
             </div>
